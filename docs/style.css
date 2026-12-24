@@ -133,3 +133,4 @@ td.file { white-space:normal; min-width:130px; }
 [data-theme=neon] .logo svg { filter:drop-shadow(0 0 8px rgb(255 46 151 / .7)); }
 [data-theme=neon] h2 { color:var(--pop); text-shadow:0 0 12px rgb(41 231 255 / .5); }
 [data-theme=gold] h2 { color:var(--pop); }
+.demo { margin:0 0 12px; padding:10px 14px; border:1px solid var(--warn); }

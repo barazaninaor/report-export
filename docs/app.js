@@ -7,6 +7,10 @@
   const today = () => new Date().toDateString();
   const YES_NO = [["1", "כן"], ["0", "לא"]];
 
+  // Demo mode: invented groups and simulated exports. It never reads or writes saved data, and never contacts the extension or Power BI.
+  const DEMO_LINK = new URLSearchParams(location.search).has("demo");
+  const DEMO_GROUPS = ["אלון", "ברוש", "גפן", "דקל", "הדס", "ורד", "זית", "חרוב"].map((name, i) => ({ name: `קבוצת ${name} לדוגמה`, id: String(1001 + i) }));
+
   function readSaved() {
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
   }
@@ -117,14 +121,14 @@
   // Chrome does not let a site open its extensions page, so the installed extension does it
   const openExtensionsPage = () => toExtension({ type: "manage" });
 
-  function Target({ folder, extension, copies, canOpen, choose, example, fileName, setFileName, disabled }) {
-    if (!Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
+  function Target({ demo, folder, extension, copies, canOpen, choose, example, fileName, setFileName, disabled }) {
+    if (!demo && !Saver.supported) return html`<p className="note">שמירה אוטומטית לתיקייה עובדת רק בכרום או באדג' במחשב.</p>`;
     return html`
       <div className="row">
-        <button className=${folder ? "" : "primary"} onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקיית יעד"}</button>
+        <button className=${folder ? "" : "primary"} disabled=${demo} onClick=${choose}>${folder ? "החלפת תיקייה" : "בחירת תיקיית יעד"}</button>
         ${folder && html`<span>כל הדוחות יישמרו בתיקייה <strong><bdi>${folder.name}</bdi></strong></span>`}
       </div>
-      <p className="hint">אחרי הבחירה כרום ישאל אם לאפשר לאתר לערוך קבצים בתיקייה. זה רק כדי לשמור בה את הדוחות, אז לוחצים <strong>"זה בסדר"</strong>.</p>
+      ${!demo && html`<p className="hint">אחרי הבחירה כרום ישאל אם לאפשר לאתר לערוך קבצים בתיקייה. זה רק כדי לשמור בה את הדוחות, אז לוחצים <strong>"זה בסדר"</strong>.</p>`}
       <div className="row file-name">
         <label>שם קובץ<input value=${fileName ?? Report.FILE_NAME} disabled=${disabled} onChange=${e => setFileName(e.target.value)} onBlur=${() => { if (fileName !== undefined && !fileName.trim()) setFileName(undefined); }} /></label>
         ${fileName !== undefined && fileName !== Report.FILE_NAME && html`<button onClick=${() => setFileName(undefined)}>חזרה לברירת המחדל</button>`}
@@ -132,7 +136,7 @@
       <p className="note">${disabled ? "אחרי שבוחרים קבוצה אפשר לערוך את שם הקובץ." : html`במקום <bdi>{שם}</bdi> ו-<bdi>{תאריך}</bdi> נכנסים שם הקבוצה והחודש. הקובץ יישמר בשם: <strong><bdi>${example}</bdi></strong>. דוח עם שמות מוסתרים נשמר תמיד עם קוד הקבוצה במקום השם.`}</p>
       ${canOpen && html`<p><button onClick=${openExtensionsPage}>פתיחת דף התוספים</button></p>`}
       ${copies > 1 && html`<p className="msg warn">התוסף מותקן פעמיים, ולכן כל דוח נפתח פעמיים. בדף התוספים לוחצים "הסרה" על אחד משני הכרטיסים "Yearly Report" ומרעננים את הדף הזה.</p>`}
-      <p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
+      ${!demo && html`<p className=${extension ? "note" : "msg warn"}>${extension ? "התוסף לכרום מחובר." : "התוסף לכרום לא מותקן, ובלעדיו אי אפשר לשמור אוטומטית לתיקייה."}</p>
       <details key=${extension} open=${!extension}>
         <summary>איך מתקינים את התוסף</summary>
         <div>
@@ -148,11 +152,11 @@
           <p><strong>אין גישה לרשת?</strong> <a href=${ZIP} download>מורידים את התוסף</a>, לוחצים על הקובץ לחיצה ימנית, בוחרים "חלץ הכל", ומתקינים לפי אותם שלבים מהתיקייה שחולצה.</p>
           <p className="note">לא מוחקים, לא מעבירים ולא משנים את התיקייה ברשת, כי התוסף של כל המשרד נטען ממנה. מופיעה שגיאה שאין קובץ מניפסט? נבחרה תיקייה חיצונית מדי. בוחרים את התיקייה שרואים בתוכה את הקובץ <bdi>manifest.json</bdi>.</p>
         </div>
-      </details>`;
+      </details>`}`;
   }
 
-  function App({ leave }) {
-    const [saved] = useState(readSaved);
+  function App({ leave, demo }) {
+    const [saved] = useState(() => demo ? { groups: DEMO_GROUPS } : readSaved());
     const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, namesFiles: Report.DEFAULTS.namesFiles, hiddenFiles: Report.DEFAULTS.hiddenFiles });
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
     const [byGroup, setByGroup] = useState(() => ({ ...saved.byGroup })); // group id -> { mainTableType, fileName }
@@ -164,8 +168,8 @@
     const say = (text, warn = false) => setMsg({ text, warn });
     const set = key => value => { setForm(f => ({ ...f, [key]: value })); say(""); };
 
-    const [folder, setFolder] = useState(null);
-    const [extension, setExtension] = useState(false);
+    const [folder, setFolder] = useState(demo ? { name: "דוחות לדוגמה" } : null);
+    const [extension, setExtension] = useState(demo);
     const [canList, setCanList] = useState(false);   // this extension version can read the group list
     const awaiting = useRef(0);                      // timer while the group list is loading
     const [loading, setLoading] = useState(false);
@@ -179,11 +183,13 @@
     const batch = useRef({ active: new Map(), total: 0, saved: 0, failed: [] }); // progress of the current export
 
     useEffect(() => {
-      if (!Saver.supported) return;
+      if (demo || !Saver.supported) return;
       Saver.recall().then(handle => handle && setFolder(handle)).catch(() => {});
     }, []);
 
     useEffect(() => {
+      const stopTimers = () => batch.current.active.forEach(report => clearTimeout(report.timer));
+      if (demo) return stopTimers;
       async function onMessage(e) {
         if (e.source !== window || e.data?.tag !== TAG || e.data.from !== "extension") return;
         const { type, id, reportUrl, data } = e.data;
@@ -230,7 +236,7 @@
       toExtension({ type: "hello" });
       return () => {
         window.removeEventListener("message", onMessage);
-        batch.current.active.forEach(report => clearTimeout(report.timer));
+        stopTimers();
       };
     }, []);
 
@@ -238,10 +244,15 @@
     function open(reports) {
       const b = batch.current;
       if (!b.active.size) Object.assign(b, { total: 0, saved: 0, failed: [] });
-      for (const { key, url, label } of reports) {
+      for (const { key, url, label, done, file } of reports) {
         if (b.active.has(key)) clearTimeout(b.active.get(key).timer); // asked for again, probably because its tab is stuck
         else if (b.failed.includes(label)) b.failed = b.failed.filter(l => l !== label);
         else b.total++;
+        if (demo) {
+          const finish = () => { setDone(d => ({ ...d, [done]: file })); settle(key, true, label); };
+          b.active.set(key, { label, timer: setTimeout(finish, 800 + 400 * b.active.size) });
+          continue;
+        }
         b.active.set(key, { label, timer: setTimeout(() => settle(key, false), WAIT) });
         toExtension({ type: "open", id: key, urls: [url] });
       }
@@ -265,6 +276,7 @@
     function report() {
       const { active, total, saved, failed } = batch.current;
       setBusy(active.size > 0);
+      if (demo) return say(active.size ? `הדגמה: הופקו ${saved} מתוך ${total} דוחות.` : `הדגמה: ${total === 1 ? "הדוח הופק" : `כל ${total} הדוחות הופקו`}. לא נשמרו קבצים.`);
       if (active.size) say(`נשמרו ${saved} מתוך ${total} דוחות. משאירים את הדף הזה פתוח עד הסוף.`);
       else if (failed.length) say(`נשמרו ${saved} מתוך ${total} דוחות. לא נשמרו בתיקייה: ${failed.join(", ")}. בודקים בכרטיסיות שנשארו פתוחות ובתיקיית ההורדות.`, true);
       else say(total === 1 ? "הדוח נשמר." : `כל ${total} הדוחות נשמרו.`);
@@ -306,6 +318,7 @@
     }
 
     useEffect(() => {
+      if (demo) return;
       try { localStorage.setItem(KEY, JSON.stringify({ groups, form, byGroup })); }
       catch { say("הדפדפן לא מאפשר לשמור את הבחירות.", true); }
     }, [groups, form, byGroup]);
@@ -339,7 +352,7 @@
       const bad = Report.problem(active, list.map(j => j.to));
       if (bad) return say(bad, true);
       if (!extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
-      const target = extension ? await destination().catch(() => null) : null;
+      const target = demo ? folder : extension ? await destination().catch(() => null) : null;
       if (extension && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
       let blocked = 0;
       const reports = [];
@@ -350,8 +363,8 @@
           if (w) w.opener = null; else blocked++;
         } else {
           const key = Report.keyOf(url), label = `${named(job)} (${job.format.label})`;
-          reports.push({ key, url, label });
-          pending.current.set(key, { done: doneKey(job), base: named(job), label, ext: job.format.ext, folder: target });
+          reports.push({ key, url, label, done: doneKey(job), file: `${named(job)}.${job.format.ext}` });
+          if (!demo) pending.current.set(key, { done: doneKey(job), base: named(job), label, ext: job.format.ext, folder: target });
           setDone(d => ({ ...d, [doneKey(job)]: "" }));
         }
       }
@@ -361,7 +374,8 @@
     }
 
     return html`
-      <div className="top"><${ThemePicker} /><${Title} /><button className="leave" onClick=${leave}>התנתקות</button></div>
+      <div className="top"><${ThemePicker} /><${Title} /><button className="leave" onClick=${leave}>${demo ? "יציאה" : "התנתקות"}</button></div>
+      ${demo && html`<p className="demo" role="note"><strong>מצב הדגמה.</strong> הלקוחות מומצאים, אין חיבור ל-Power BI ולא נשמרים קבצים.</p>`}
       <section>
         <h2>נתוני הדוח</h2>
         <div className="grid">
@@ -377,14 +391,14 @@
             <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} />
           </fieldset>
         </div>
-        <div className="row gap">
+        ${!demo && html`<div className="row gap">
           <button className=${groups.length ? "" : "primary"} disabled=${loading} onClick=${loadGroups}>${groups.length ? "רענון הקבוצות מ-Power BI" : "טעינת הקבוצות מ-Power BI"}</button>
           <span className=${listMsg.warn ? "msg warn" : "msg"} role="status">${listMsg.text}</span>
-        </div>
+        </div>`}
       </section>
       <section>
         <h2>יעד השמירה</h2>
-        <${Target} folder=${folder} extension=${extension} copies=${copies} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
+        <${Target} demo=${demo} folder=${folder} extension=${extension} copies=${copies} canOpen=${canOpen} choose=${choose} disabled=${!group} fileName=${own.fileName} setFileName=${setOwn("fileName")} example=${named(jobs[0] ?? { to: Report.monthEnd(new Date().getFullYear(), new Date().getMonth() - 1), hide: "0" })} />
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
@@ -396,7 +410,7 @@
             const about = `${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`;
             return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${"הסרה מהרשימה: " + about} onClick=${() => remove(job)}>✕</button></td>
               <td>${Report.fromDate(form, job.to) || "חסר"}</td><td>${job.to}</td><td>${job.prev}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
-              <td className="file"><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
+              <td className="file"><bdi>${saved ? (demo ? "הופק בהדגמה: " : "נשמר: ") + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
               <td><button className="icon" title="ייצוא הדוח הזה" aria-label=${"ייצוא הדוח הזה: " + about} onClick=${() => run([job])}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg></button></td></tr>`;
           })}</tbody></table></div>`}
@@ -416,6 +430,7 @@
   }
 
   function Entrance() {
+    const [demo, setDemo] = useState(DEMO_LINK);
     const [inside, setInside] = useState(Gate.passed);
     const [code, setCode] = useState("");
     const [checking, setChecking] = useState(false);
@@ -440,7 +455,8 @@
       setCode(""); setChecking(false); setError(""); setInside(false);
     }
 
-    if (inside) return html`<${App} leave=${leave} />`;
+    if (demo) return html`<${App} key="demo" demo=${true} leave=${() => setDemo(false)} />`;
+    if (inside) return html`<${App} key="real" demo=${false} leave=${leave} />`;
 
     async function submit(e) {
       e.preventDefault();
@@ -456,6 +472,7 @@
       <section><form onSubmit=${submit}>
         <label>קוד כניסה<input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value=${code} onChange=${e => setCode(e.target.value)} /></label>
         <div className="row gap"><button className="primary" disabled=${checking || !code.trim()}>כניסה</button>
+          <button type="button" onClick=${() => setDemo(true)}>הדגמה בלי קוד</button>
           <span className="msg warn" role="status">${error}</span></div>
       </form></section>`;
   }
