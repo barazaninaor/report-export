@@ -158,7 +158,9 @@
 
   function App({ leave, demo }) {
     const [saved] = useState(() => demo ? { groups: DEMO_GROUPS } : readSaved());
-    const [form, setForm] = useState({ ...Report.DEFAULTS, ...saved.form, namesFiles: Report.DEFAULTS.namesFiles, hiddenFiles: Report.DEFAULTS.hiddenFiles });
+    // Both file types until the user chooses. A saved list may be from an older version, with types no longer offered
+    const savedFiles = key => Array.isArray(saved.form?.[key]) ? saved.form[key].filter(id => Report.FORMATS.some(f => f.id === id)) : Report.DEFAULTS[key];
+    const [form, setForm] = useState(() => ({ ...Report.DEFAULTS, ...saved.form, namesFiles: savedFiles("namesFiles"), hiddenFiles: savedFiles("hiddenFiles") }));
     const [groups, setGroups] = useState(() => Report.cleanGroups(saved.groups));
     const [byGroup, setByGroup] = useState(() => ({ ...saved.byGroup })); // group id -> { mainTableType, fileName }
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
