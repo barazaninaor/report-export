@@ -108,8 +108,8 @@
         ${Array.from({ length: 12 }, (_, i) => {
           const end = Report.monthEnd(year, i), on = picked.includes(end), earlier = Report.before(end, 36);
           return html`<div key=${end}><button disabled=${end > last} aria-pressed=${on} onClick=${() => toggle(end)}>${end}</button>
-            ${on && html`<${Select} label="תאריך יתרות חודש קודם" value=${balances[end] ?? earlier[0]} onChange=${date => setBalance(end, date)} options=${earlier.map(date => [date, date])} />
-              <label className="check" title="הדוח נפתח בכרטיסייה, בלי שמירה"><input type="checkbox" checked=${checks.includes(end)} aria-label=${"בדיקה, " + end} onChange=${e => setCheck(end, e.target.checked)} />בדיקה</label>`}</div>`;
+            ${on && html`<div className="month"><${Select} label="יתרות חודש קודם" value=${balances[end] ?? earlier[0]} onChange=${date => setBalance(end, date)} options=${earlier.map(date => [date, date])} />
+              <label className="check" title="הדוח נפתח בכרטיסייה, בלי שמירה"><input type="checkbox" checked=${checks.includes(end)} aria-label=${"בדיקה, " + end} onChange=${e => setCheck(end, e.target.checked)} />בדיקה</label></div>`}</div>`;
         })}
       </div>`;
   }
