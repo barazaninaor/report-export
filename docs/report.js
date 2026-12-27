@@ -53,10 +53,10 @@ const Report = (() => {
 
   // "name 11-26" for November 2026 by default, without characters Windows does not allow.
   // With several months the date is always added, so that every file tells its month.
-  // A report with hidden names is always "1234 11-26 ללא שמות": the group's number, never a name or edited text.
+  // A report with hidden names is always "1234 11-26": the group's number, never a name or edited text.
   function fileBase(group, { to, hide }, template, several) {
     const [y, m] = to.split("-");
-    if (hide === "1") return `${group.id} ${m}-${y.slice(2)} ללא שמות`;
+    if (hide === "1") return `${group.id} ${m}-${y.slice(2)}`;
     let text = (template ?? "").trim().replace(/\.(pdf|xlsx|docx|pptx)$/i, "") || FILE_NAME;
     if (several && !text.includes(DATE)) text += " " + DATE;
     const fill = t => t.replaceAll(NAME, () => group.name).replaceAll(DATE, `${m}-${y.slice(2)}`)

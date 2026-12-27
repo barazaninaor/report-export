@@ -425,7 +425,7 @@
             const action = job.format.id ? "ייצוא הדוח הזה" : "פתיחת הדוח בכרטיסייה";
             return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${"הסרה מהרשימה: " + about(job)} onClick=${() => remove(job)}>✕</button></td>
               <td>${Report.fromDate(form, job.to) || "חסר"}</td><td>${job.to}</td><td>${job.prev}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
-              <td className=${job.format.id ? "file" : ""}><bdi>${saved ? (demo ? "הופק בהדגמה: " : "נשמר: ") + saved.replace(/\.\w+$/, "") : job.format.id ? named(job) : "רק נפתח בכרטיסייה"}</bdi></td>
+              <td className=${job.format.id ? "file" : ""}><bdi>${saved ? saved.replace(/\.\w+$/, "") : job.format.id ? named(job) : "רק נפתח בכרטיסייה"}</bdi></td>
               <td><button className="icon" title=${action} aria-label=${action + ": " + about(job)} onClick=${() => run([job])}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${job.format.id ? "M12 4v11m-5-5 5 5 5-5M5 20h14" : "M13 5h6v6m0-6-9 9M9 6H5v13h13v-4"} /></svg></button></td></tr>`;
           })}</tbody></table></div>`}
