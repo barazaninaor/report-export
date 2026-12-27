@@ -25,16 +25,17 @@ const Report = (() => {
   }
 
   const FORMATS = [{ id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" }];
-  const CHECK = { id: "", label: "בדיקה" }; // a data check is only looked at in its tab: no file
+  const CHECK = { id: "", label: "בדיקה" }; // a data check is only looked at in its tab. Naming a format would download it
 
   // One report per month, per version (names shown or hidden) and per file type chosen for that version,
-  // and one data check per version for the months in checks.
+  // and a single data check for each month in checks, with names if that version is chosen.
   // All the reports of a month share its previous balances date: the one chosen in balances, or the month before.
   function jobs(form, months, balances, checks) {
     const versions = [form.showNames && ["0", form.namesFiles], form.hideNames && ["1", form.hiddenFiles]].filter(Boolean);
-    return [...months].sort().flatMap(to => versions.flatMap(([hide, files]) =>
-      [...FORMATS.filter(f => files.includes(f.id)), ...(checks.includes(to) ? [CHECK] : [])]
-        .map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
+    return [...months].sort().flatMap(to => [
+      ...versions.flatMap(([hide, files]) => FORMATS.filter(f => files.includes(f.id)).map(format => [hide, format])),
+      ...(checks.includes(to) ? versions.slice(0, 1).map(([hide]) => [hide, CHECK]) : []),
+    ].map(([hide, format]) => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` })));
   }
 
   function buildUrl(form, { to, prev, hide, format }) {
