@@ -84,17 +84,17 @@
   }
 
   // A version of the report, and under it the file types it is exported to
-  function Version({ label, on, setOn, files, setFiles, exporting }) {
+  function Version({ label, on, setOn, files, setFiles }) {
     return html`<div className="version">
       <label className="check"><input type="checkbox" checked=${on} onChange=${e => setOn(e.target.checked)} />${label}</label>
-      ${on && exporting && html`<div className="files" role="group" aria-label=${"סוג קובץ, " + label}>
+      ${on && html`<div className="files" role="group" aria-label=${"סוג קובץ, " + label}>
         ${Report.FORMATS.map(({ id, label: type }) => html`<label key=${id} className="check"><input type="checkbox" checked=${files.includes(id)}
           onChange=${e => setFiles(e.target.checked ? [...files, id] : files.filter(f => f !== id))} />${type}</label>`)}
       </div>`}
     </div>`;
   }
 
-  function Months({ year, setYear, picked, toggle, clear, balances, setBalance }) {
+  function Months({ year, setYear, picked, toggle, clear, balances, setBalance, checks, setCheck }) {
     const now = new Date();
     const last = Report.monthEnd(now.getFullYear(), now.getMonth());
     return html`
@@ -108,7 +108,8 @@
         ${Array.from({ length: 12 }, (_, i) => {
           const end = Report.monthEnd(year, i), on = picked.includes(end), earlier = Report.before(end, 36);
           return html`<div key=${end}><button disabled=${end > last} aria-pressed=${on} onClick=${() => toggle(end)}>${end}</button>
-            ${on && html`<${Select} label="תאריך יתרות חודש קודם" value=${balances[end] ?? earlier[0]} onChange=${date => setBalance(end, date)} options=${earlier.map(date => [date, date])} />`}</div>`;
+            ${on && html`<${Select} label="תאריך יתרות חודש קודם" value=${balances[end] ?? earlier[0]} onChange=${date => setBalance(end, date)} options=${earlier.map(date => [date, date])} />
+              <label className="check" title="הדוח נפתח בכרטיסייה, בלי שמירה"><input type="checkbox" checked=${checks.includes(end)} aria-label=${"בדיקה, " + end} onChange=${e => setCheck(end, e.target.checked)} />בדיקה</label>`}</div>`;
         })}
       </div>`;
   }
@@ -163,6 +164,7 @@
     const [year, setYear] = useState(() => new Date().getFullYear()); // shown in the month grid
     const [picked, setPicked] = useState([]);
     const [balances, setBalances] = useState({}); // month -> its previous balances date, when it is not the month before
+    const [checks, setChecks] = useState([]);     // months that also get a data check
     const [removed, setRemoved] = useState([]);   // keys of reports taken off the list
     const [msg, setMsg] = useState({ text: "", warn: false });
     const say = (text, warn = false) => setMsg({ text, warn });
@@ -328,7 +330,7 @@
     const own = byGroup[group] ?? {};
     const active = { ...form, group, mainTableType: own.mainTableType ?? "0" };
     const setOwn = key => value => { setByGroup(all => ({ ...all, [group]: { ...all[group], [key]: value } })); setDone({}); say(""); };
-    const all = Report.jobs(form, picked, balances);
+    const all = Report.jobs(form, picked, balances, checks);
     const jobs = all.filter(job => !removed.includes(job.key));
     const off = all.filter(job => removed.includes(job.key));
     const doneKey = job => `${group}/${job.key}/${job.prev}`;
@@ -337,8 +339,10 @@
     const toggle = end => {
       setPicked(p => p.includes(end) ? p.filter(x => x !== end) : [...p, end]);
       setBalances(({ [end]: _, ...rest }) => rest);
+      setCheck(end, false);
       say("");
     };
+    const setCheck = (end, on) => { setChecks(c => on ? [...c, end] : c.filter(x => x !== end)); say(""); };
     const setBalance = (end, date) => { setBalances(b => ({ ...b, [end]: date })); say(""); };
 
     const remove = job => { setRemoved(r => [...r, job.key]); say(""); };
@@ -349,16 +353,16 @@
     useEffect(() => setRemoved(r => r.filter(key => all.some(job => job.key === key))), [keys]);
 
     const about = job => `${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`;
-    const files = jobs.filter(job => job.format.id), checks = jobs.length - files.length;
+    const files = jobs.filter(job => job.format.id), views = jobs.length - files.length;
     const main = [
       files.length && (files.length > 1 ? `ייצוא ${files.length} דוחות במקביל` : "ייצוא"),
-      checks && (checks > 1 ? `פתיחת ${checks} דוחות לבדיקה` : "פתיחת דוח לבדיקה"),
+      views && (views > 1 ? `פתיחת ${views} דוחות לבדיקה` : "פתיחת דוח לבדיקה"),
     ].filter(Boolean).join(" + ") || "ייצוא";
 
     async function run(list, plain = false) {
-      const bad = Report.problem(active, list.map(j => j.to));
-      if (bad) return say(bad, true);
       const exporting = list.some(job => job.format.id);
+      const bad = Report.problem(active, list.map(j => j.to), list.length > 0 && !exporting);
+      if (bad) return say(bad, true);
       if (exporting && !extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
       const target = demo ? folder : exporting && extension ? await destination().catch(() => null) : null;
       if (exporting && extension && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
@@ -395,16 +399,11 @@
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
           <${Select} label="טבלה ראשית לפי" value=${active.mainTableType} disabled=${!group} onChange=${setOwn("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
-          <fieldset><legend>בדיקת נתונים</legend>
-            <label className="check"><input type="checkbox" checked=${form.qaNo} onChange=${e => set("qaNo")(e.target.checked)} />לא</label>
-            <label className="check"><input type="checkbox" checked=${form.qaYes} onChange=${e => set("qaYes")(e.target.checked)} />כן</label>
-            ${form.qaYes && html`<p className="note">"כן" רק נפתח בכרטיסייה: לא נשמר ולא נסגר.</p>`}
-          </fieldset>
           <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
           <fieldset className="versions"><legend>גרסאות הדוח וסוג הקובץ</legend>
-            <${Version} label="עם שמות" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} exporting=${form.qaNo} />
-            <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} exporting=${form.qaNo} />
+            <${Version} label="עם שמות" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} />
+            <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} />
           </fieldset>
         </div>
         ${!demo && html`<div className="row gap">
@@ -418,7 +417,7 @@
       </section>
       <section>
         <h2>חודשים לייצוא</h2>
-        <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); setBalances({}); say(""); }} balances=${balances} setBalance=${setBalance} />
+        <${Months} year=${year} setYear=${setYear} picked=${picked} toggle=${toggle} clear=${() => { setPicked([]); setBalances({}); setChecks([]); say(""); }} balances=${balances} setBalance=${setBalance} checks=${checks} setCheck=${setCheck} />
         ${jobs.length > 0 && html`<div className="scroll"><table>
           <thead><tr><th></th><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
