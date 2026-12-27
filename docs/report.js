@@ -25,7 +25,7 @@ const Report = (() => {
   }
 
   const FORMATS = [{ id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" }];
-  const CHECK = { id: "", label: "בדיקת נתונים" }; // a data check is only looked at in its tab: no file
+  const CHECK = { id: "", label: "בדיקה" }; // a data check is only looked at in its tab: no file
 
   // One report per month, per version (names shown or hidden) and per file type chosen for that version,
   // and one data check per version for the months in checks.
