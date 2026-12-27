@@ -4,7 +4,7 @@ const Report = (() => {
   const URL_BASE = "https://app.powerbi.com/groups/me/rdlreports/554fe2af-e124-430b-a889-23c1c6d9676a";
   const DEFAULTS = {
     group: "", reportFormat: "new", showClosedPortfolios: "1",
-    showNames: true, hideNames: false, qa: "0", fromMode: "year", fixedDate: "", namesFiles: ["PDF", "EXCELOPENXML"], hiddenFiles: ["PDF", "EXCELOPENXML"],
+    showNames: true, hideNames: false, qaNo: true, qaYes: false, fromMode: "year", fixedDate: "", namesFiles: ["PDF", "EXCELOPENXML"], hiddenFiles: ["PDF", "EXCELOPENXML"],
   };
   const pad = n => String(n).padStart(2, "0");
 
@@ -25,21 +25,25 @@ const Report = (() => {
   }
 
   const FORMATS = [{ id: "PDF", label: "PDF", ext: "pdf" }, { id: "EXCELOPENXML", label: "Excel", ext: "xlsx" }];
+  const CHECK = { id: "", label: "בדיקת נתונים" }; // a data check is only looked at in its tab: no file
 
-  // One report per month, per version (names shown or hidden) and per file type chosen for that version.
+  // One report per month, per version (names shown or hidden) and per file type chosen for that version,
+  // and one data check per month and version.
   // All the reports of a month share its previous balances date: the one chosen in balances, or the month before.
   function jobs(form, months, balances) {
     const versions = [form.showNames && ["0", form.namesFiles], form.hideNames && ["1", form.hiddenFiles]].filter(Boolean);
     return [...months].sort().flatMap(to => versions.flatMap(([hide, files]) =>
-      FORMATS.filter(f => files.includes(f.id)).map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
+      [...FORMATS.filter(f => form.qaNo && files.includes(f.id)), ...(form.qaYes ? [CHECK] : [])]
+        .map(format => ({ to, hide, format, prev: balances[to] ?? before(to, 1)[0], key: `${to}/${hide}/${format.id}` }))));
   }
 
   function buildUrl(form, { to, prev, hide, format }) {
     const params = [
-      ["rp:groupName", form.group], ["rp:from_date", fromDate(form, to)], ["rp:to_date", to], ["rp:prevMonthDate", prev],
-      ...["qa", "showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
-      ["rp:hideGroupNames", hide], ["rdl:format", format.id],
+      ["rp:groupName", form.group], ["rp:from_date", fromDate(form, to)], ["rp:to_date", to], ["rp:prevMonthDate", prev], ["rp:qa", format.id ? "0" : "1"],
+      ...["showClosedPortfolios", "reportFormat", "mainTableType"].map(k => ["rp:" + k, form[k]]),
+      ["rp:hideGroupNames", hide],
     ];
+    if (format.id) params.push(["rdl:format", format.id]);
     return URL_BASE + "?" + params.map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   }
 
@@ -68,8 +72,9 @@ const Report = (() => {
   function problem(form, months) {
     if (!form.group) return "צריך לבחור קבוצה.";
     if (!form.showNames && !form.hideNames) return "צריך לסמן לפחות גרסה אחת: עם שמות או שמות מוסתרים.";
-    if (form.showNames && !form.namesFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות.";
-    if (form.hideNames && !form.hiddenFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות מוסתרים.";
+    if (!form.qaNo && !form.qaYes) return "צריך לסמן כן או לא בבדיקת נתונים.";
+    if (form.qaNo && form.showNames && !form.namesFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות.";
+    if (form.qaNo && form.hideNames && !form.hiddenFiles.length) return "צריך לסמן PDF או Excel לדוח עם שמות מוסתרים.";
     if (!months.length) return "צריך לבחור לפחות חודש אחד.";
     if (form.fromMode === "fixed") {
       if (!form.fixedDate) return "צריך לבחור תאריך התחלה.";

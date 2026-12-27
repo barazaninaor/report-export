@@ -80,10 +80,10 @@
   }
 
   // A version of the report, and under it the file types it is exported to
-  function Version({ label, on, setOn, files, setFiles }) {
+  function Version({ label, on, setOn, files, setFiles, exporting }) {
     return html`<div className="version">
       <label className="check"><input type="checkbox" checked=${on} onChange=${e => setOn(e.target.checked)} />${label}</label>
-      ${on && html`<div className="files" role="group" aria-label=${"סוג קובץ, " + label}>
+      ${on && exporting && html`<div className="files" role="group" aria-label=${"סוג קובץ, " + label}>
         ${Report.FORMATS.map(({ id, label: type }) => html`<label key=${id} className="check"><input type="checkbox" checked=${files.includes(id)}
           onChange=${e => setFiles(e.target.checked ? [...files, id] : files.filter(f => f !== id))} />${type}</label>`)}
       </div>`}
@@ -335,28 +335,39 @@
     const keys = all.map(job => job.key).join();
     useEffect(() => setRemoved(r => r.filter(key => all.some(job => job.key === key))), [keys]);
 
+    const about = job => `${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`;
+    const files = jobs.filter(job => job.format.id), checks = jobs.length - files.length;
+    const main = [
+      files.length && (files.length > 1 ? `ייצוא ${files.length} דוחות במקביל` : "ייצוא"),
+      checks && (checks > 1 ? `פתיחת ${checks} דוחות לבדיקה` : "פתיחת דוח לבדיקה"),
+    ].filter(Boolean).join(" + ") || "ייצוא";
+
     async function run(list, plain = false) {
       const bad = Report.problem(active, list.map(j => j.to));
       if (bad) return say(bad, true);
-      if (!extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
-      const target = extension ? await destination().catch(() => null) : null;
-      if (extension && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
+      const exporting = list.some(job => job.format.id);
+      if (exporting && !extension && !plain) return say("כדי לשמור אוטומטית לתיקייה צריך להתקין את התוסף, לפי השלבים תחת יעד השמירה.", true);
+      const target = exporting && extension ? await destination().catch(() => null) : null;
+      if (exporting && extension && !target) return say("לא נבחרה תיקייה או שלא אושרה גישה אליה, ולכן לא נפתחו דוחות.", true);
       let blocked = 0;
-      const reports = [];
+      const reports = [], views = [];
       for (const job of list) {
         const url = Report.buildUrl(active, job);
         if (!extension) {
           const w = window.open(url, "_blank");
           if (w) w.opener = null; else blocked++;
-        } else {
+        } else if (!job.format.id) views.push(url); // its tab is not saved and not closed
+        else {
           const key = Report.keyOf(url), label = `${named(job)} (${job.format.label})`;
           reports.push({ key, url, label });
           pending.current.set(key, { done: doneKey(job), base: named(job), label, ext: job.format.ext, folder: target });
           setDone(d => ({ ...d, [doneKey(job)]: "" }));
         }
       }
-      if (extension) return open(reports);
+      if (views.length) toExtension({ type: "open", id: crypto.randomUUID(), urls: views });
+      if (reports.length) return open(reports);
       if (blocked) say(`הדפדפן חסם ${blocked} מתוך ${list.length} כרטיסיות. מאשרים חלונות קופצים בסמל שבשורת הכתובת, או פותחים כל דוח בכפתור שלו.`, true);
+      else if (!exporting) say(list.length === 1 ? "נפתח דוח אחד לבדיקה. הכרטיסייה נשארת פתוחה ולא נשמרת." : `נפתחו ${list.length} דוחות לבדיקה. הכרטיסיות נשארות פתוחות ולא נשמרות.`);
       else say(list.length === 1 ? "נפתחה כרטיסייה אחת. משאירים אותה פתוחה עד סוף ההורדה." : `נפתחו ${list.length} כרטיסיות. משאירים אותן פתוחות עד סוף ההורדה.`);
     }
 
@@ -369,12 +380,16 @@
           <${Select} label="פורמט דוח" value=${form.reportFormat} onChange=${set("reportFormat")} options=${[["new", "חדש"], ["old", "ישן"]]} />
           <${Select} label="טבלה ראשית לפי" value=${active.mainTableType} disabled=${!group} onChange=${setOwn("mainTableType")} options=${[["0", "סחיר/לא סחיר"], ["1", "בנקים"], ["2", "שם חשבון"]]} />
           <${Select} label="YTD תיקים סגורים" value=${form.showClosedPortfolios} onChange=${set("showClosedPortfolios")} options=${YES_NO} />
-          <${Select} label="בדיקת נתונים" value=${form.qa} onChange=${set("qa")} options=${YES_NO} />
+          <fieldset><legend>בדיקת נתונים</legend>
+            <label className="check"><input type="checkbox" checked=${form.qaNo} onChange=${e => set("qaNo")(e.target.checked)} />לא</label>
+            <label className="check"><input type="checkbox" checked=${form.qaYes} onChange=${e => set("qaYes")(e.target.checked)} />כן</label>
+            ${form.qaYes && html`<p className="note">"כן" רק נפתח בכרטיסייה: לא נשמר ולא נסגר.</p>`}
+          </fieldset>
           <${Select} label="מתאריך" value=${form.fromMode} onChange=${set("fromMode")} options=${[["year", `31/12/${String(year - 1).slice(2)}`], ["month", "סוף החודש הקודם"], ["fixed", "תאריך אחר"]]} />
           ${form.fromMode === "fixed" && html`<label>תאריך אחר (סוף חודש)<input type="date" value=${form.fixedDate} onChange=${e => set("fixedDate")(e.target.value)} /></label>`}
           <fieldset className="versions"><legend>גרסאות הדוח וסוג הקובץ</legend>
-            <${Version} label="עם שמות" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} />
-            <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} />
+            <${Version} label="עם שמות" on=${form.showNames} setOn=${set("showNames")} files=${form.namesFiles} setFiles=${set("namesFiles")} exporting=${form.qaNo} />
+            <${Version} label="שמות מוסתרים" on=${form.hideNames} setOn=${set("hideNames")} files=${form.hiddenFiles} setFiles=${set("hiddenFiles")} exporting=${form.qaNo} />
           </fieldset>
         </div>
         <div className="row gap">
@@ -393,23 +408,23 @@
           <thead><tr><th></th><th>מתאריך</th><th>עד תאריך</th><th>יתרות חודש קודם</th><th>שמות</th><th>סוג</th><th>שם הקובץ</th><th></th></tr></thead>
           <tbody>${jobs.map(job => {
             const saved = done[doneKey(job)];
-            const about = `${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`;
-            return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${"הסרה מהרשימה: " + about} onClick=${() => remove(job)}>✕</button></td>
+            const action = job.format.id ? "ייצוא הדוח הזה" : "פתיחת הדוח בכרטיסייה";
+            return html`<tr key=${job.key}><td><button className="remove" disabled=${busy} title="הסרה מהרשימה" aria-label=${"הסרה מהרשימה: " + about(job)} onClick=${() => remove(job)}>✕</button></td>
               <td>${Report.fromDate(form, job.to) || "חסר"}</td><td>${job.to}</td><td>${job.prev}</td><td>${job.hide === "1" ? "מוסתרים" : "מוצגים"}</td><td>${job.format.label}</td>
-              <td className="file"><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : named(job)}</bdi></td>
-              <td><button className="icon" title="ייצוא הדוח הזה" aria-label=${"ייצוא הדוח הזה: " + about} onClick=${() => run([job])}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg></button></td></tr>`;
+              <td className="file"><bdi>${saved ? "נשמר: " + saved.replace(/\.\w+$/, "") : job.format.id ? named(job) : "נפתח בכרטיסייה, בלי שמירה"}</bdi></td>
+              <td><button className="icon" title=${action} aria-label=${action + ": " + about(job)} onClick=${() => run([job])}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${job.format.id ? "M12 4v11m-5-5 5 5 5-5M5 20h14" : "M13 5h6v6m0-6-9 9M9 6H5v13h13v-4"} /></svg></button></td></tr>`;
           })}</tbody></table></div>`}
         ${off.length > 0 && html`<div className="removed">
           <div className="row"><strong>דוחות שהוסרו מהרשימה (${off.length})</strong>
             ${off.length > 1 && html`<button onClick=${() => { setRemoved([]); say(""); }}>החזרת כולם</button>`}</div>
           <ul>${off.map(job => html`<li key=${job.key}>
-            <span>${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}: <bdi>${named(job)}</bdi></span>
-            <button aria-label=${`החזרה לרשימה: ${job.to}, ${job.hide === "1" ? "שמות מוסתרים" : "עם שמות"}, ${job.format.label}`} onClick=${() => restore(job)}>החזרה</button></li>`)}</ul>
+            <span>${about(job)}${job.format.id && html`: <bdi>${named(job)}</bdi>`}</span>
+            <button aria-label=${"החזרה לרשימה: " + about(job)} onClick=${() => restore(job)}>החזרה</button></li>`)}</ul>
         </div>`}
         <div className="row gap"><button className="primary" disabled=${busy || (off.length > 0 && !jobs.length)} onClick=${() => run(jobs)}>
-          ${jobs.length > 1 ? `ייצוא ${jobs.length} דוחות במקביל` : "ייצוא"}</button>
-          ${!extension && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
+          ${main}</button>
+          ${!extension && files.length > 0 && html`<button onClick=${() => run(jobs, true)}>הורדה רגילה, בלי תוסף</button>`}</div>
         ${!extension && html`<p className="note">בלי התוסף כרום שואל על כל קובץ בנפרד, וצריך לאשר פעם אחת פתיחה של כמה דוחות יחד: לוחצים על ההורדה הרגילה, ואז על סמל החלון החסום בקצה שורת הכתובת, בוחרים לאשר תמיד חלונות קופצים מהאתר ולוחצים שוב.</p>`}
         <p className=${msg.warn ? "msg warn" : "msg"} data-main role="status">${msg.text}</p>
       </section>`;
